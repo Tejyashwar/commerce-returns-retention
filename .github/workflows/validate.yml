@@ -3,12 +3,43 @@ on: [push, pull_request, workflow_dispatch]
 jobs:
   validate:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        postgres: ['15', '18']
+    services:
+      postgres:
+        image: postgres:${{ matrix.postgres }}
+        env:
+          POSTGRES_DB: commerce_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: '5432'
+      PGDATABASE: commerce_test
+      PGUSER: postgres
+      PGPASSWORD: postgres
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Install PostgreSQL driver
+        run: python -m pip install -r requirements.txt
       - name: Rebuild SQL exports and artifacts
         run: python scripts/build.py
       - name: Test boundary cases and Tableau package
         run: python -m unittest discover -s tests -v
+      - name: Verify repeatable rebuild
+        run: |
+          cp docs/export_checksums.json /tmp/first-export-checksums.json
+          python scripts/build.py
+          cmp docs/export_checksums.json /tmp/first-export-checksums.json
+          git diff --exit-code -- data/exports tableau/Data

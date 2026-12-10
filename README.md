@@ -2,7 +2,7 @@
 
 **Project by Tejyashwar**
 
-**Tools:** SQL, Python, Tableau
+**Tools:** SQL, PostgreSQL, Python, Tableau
 
 A complete SQL-to-Tableau case study investigating returned sales value, repeat purchasing and customer recency. Built as a fresh analysis from the supplied dataset, with a reproducible pipeline and explicit data-quality handling.
 
@@ -35,29 +35,39 @@ A complete SQL-to-Tableau case study investigating returned sales value, repeat 
 
 ## Run the whole project
 
-Requirements: Python 3.10+ with SQLite 3.35+ and Tableau Desktop to view the workbook. No third-party Python packages, database server, credentials or internet access are required for the build.
+Requirements: PostgreSQL 15+, Python 3.10+, and Tableau Desktop to view the workbook. Install the Python PostgreSQL driver from `requirements.txt`. A running PostgreSQL server is required to rebuild; the committed CSVs and Tableau package open independently.
 
 ```sh
-python3 scripts/build.py
-python3 -m unittest discover -s tests -v
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+export PGDATABASE=commerce_returns_retention
+createdb "$PGDATABASE"                 # one-time setup on your PostgreSQL server
+python scripts/build.py
+python -m unittest discover -s tests -v
 ```
+
+The build connects using standard PostgreSQL settings (`PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER` and a local password file), or `DATABASE_URL`. Do not commit connection credentials. On Windows, activate `.venv\Scripts\Activate.ps1` and set `$env:PGDATABASE="commerce_returns_retention"` in PowerShell. See the [PostgreSQL setup guide](docs/POSTGRESQL.md) for pgAdmin, Postgres.app, authentication and schema behavior.
 
 The build executes the SQL, exports CSVs, validates the results, creates a portable Tableau package and generates an HTML report. Open `tableau/Commerce.twbx` in Tableau Desktop. The unpackaged `Commerce.twb` and its `Data/` folder are also included for editing. Open `docs/report.html` for the standalone report.
 
-**SQL analysis:** All analytical transformations and business metrics are implemented in SQL. Python orchestrates query execution, checks, exports and artifact generation.
+**SQL analysis:** All analytical transformations and business metrics are implemented in PostgreSQL SQL. Python orchestrates query execution, checks, exports and artifact generation. The database uses native dates, boolean return flags and exact numeric prices; analytical money is reconciled in integer minor units.
 
-**Database setup:** The SQL runs on SQLite, the database engine used for the reproducible build. Do not run the date functions unchanged in MySQL. The original MySQL-style source schema/INSERT records are loadable by SQLite and are kept separately from the new analysis.
+**Database setup:** The build recreates only the project's known views and tables in the `commerce` schema, in one transaction. It does not drop the database or use `CASCADE`; external dependencies cause a safe rollback. Use a dedicated portfolio database. The attributed raw seed is preserved unchanged; its INSERT statements load into the PostgreSQL schema in `sql/00_schema.sql`.
 
-To inspect the finished database directly:
+To inspect the database directly:
 
 ```sh
-sqlite3 data/commerce.sqlite
+psql -d "$PGDATABASE"
 ```
 
 ```sql
+SET search_path TO commerce, pg_catalog;
 SELECT * FROM order_facts LIMIT 5;
 SELECT * FROM customer_activity WHERE recency_days > 90;
 ```
+
+All ten CSV exports match the pre-migration snapshot byte for byte. Automated tests also cover date boundaries, missing amounts, exact money, PostgreSQL constraints and schema isolation. GitHub Actions rebuilds and tests with PostgreSQL 15 and 18.
 
 ## Tableau dashboards
 
@@ -73,9 +83,9 @@ See [Tableau usage and refresh](docs/TABLEAU.md), [metric definitions](docs/METR
 
 ```text
 data/raw/              Attributed source schema + records and provenance hashes
-data/commerce.sqlite   Rebuilt database, normalized source tables and analytical views
+sql/00_schema.sql      PostgreSQL source tables with native types and constraints
 data/exports/          Ten SQL-generated datasets, including the customer review list
-sql/01_models.sql      Line, order and customer-grain views
+sql/01_models.sql      PostgreSQL line, order and customer-grain views
 sql/analysis/          Ten independent business queries
 scripts/               Rebuild, validation, report and Tableau authoring
 tableau/               Packaged/editable workbooks and embedded CSVs

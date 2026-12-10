@@ -1,16 +1,16 @@
--- Dialect: SQLite 3.35+. Monetary arithmetic uses integer minor units.
+-- Dialect: PostgreSQL 15+. Monetary arithmetic uses exact integer minor units.
 -- Grain: one row per source order line. Source has current product prices only;
 -- line value is an estimate at listed price, not an invoice or profit measure.
 CREATE VIEW line_items AS
 SELECT d.OrderDetailID AS line_id, o.OrderID AS order_id,
        o.CustomerID AS customer_id, o.OrderDate AS order_date,
-       o.IsReturned AS is_returned, p.ProductID AS product_id,
+       o.IsReturned::integer AS is_returned, p.ProductID AS product_id,
        p.ProductName AS product_name, p.Category AS category,
        r.RegionName AS region, r.Country AS country,
-       d.Quantity AS quantity, CAST(ROUND(p.Price * 100) AS INTEGER) AS price_cents,
-       d.Quantity * CAST(ROUND(p.Price * 100) AS INTEGER) AS gross_cents,
-       CASE WHEN o.IsReturned = 1 THEN d.Quantity * CAST(ROUND(p.Price * 100) AS INTEGER) ELSE 0 END AS returned_cents,
-       CASE WHEN o.IsReturned = 0 THEN d.Quantity * CAST(ROUND(p.Price * 100) AS INTEGER) ELSE 0 END AS retained_cents,
+       d.Quantity AS quantity, CAST(ROUND(p.Price * 100) AS BIGINT) AS price_cents,
+       d.Quantity * CAST(ROUND(p.Price * 100) AS BIGINT) AS gross_cents,
+       CASE WHEN o.IsReturned THEN d.Quantity * CAST(ROUND(p.Price * 100) AS BIGINT) ELSE 0 END AS returned_cents,
+       CASE WHEN NOT o.IsReturned THEN d.Quantity * CAST(ROUND(p.Price * 100) AS BIGINT) ELSE 0 END AS retained_cents,
        CASE WHEN o.OrderDate < c.CreatedAt THEN 1 ELSE 0 END AS before_registration
 FROM OrderDetails d
 JOIN Orders o ON o.OrderID = d.OrderID
@@ -27,7 +27,7 @@ WITH line_totals AS (
  FROM line_items GROUP BY order_id
 )
 SELECT o.OrderID AS order_id, o.CustomerID AS customer_id, o.OrderDate AS order_date,
-       r.RegionName AS region, r.Country AS country, o.IsReturned AS is_returned,
+       r.RegionName AS region, r.Country AS country, o.IsReturned::integer AS is_returned,
        CASE WHEN o.OrderDate<c.CreatedAt THEN 1 ELSE 0 END AS before_registration,
        COALESCE(t.line_count,0) AS line_count, t.units,
        t.gross_cents,t.returned_cents,t.retained_cents
@@ -49,10 +49,10 @@ WITH sequenced AS (
          SUM(before_registration) AS chronology_issues
   FROM sequenced GROUP BY customer_id
 )
-SELECT *, CAST(julianday((SELECT MAX(OrderDate) FROM Orders))-julianday(last_order_date) AS INTEGER) AS recency_days,
-       CASE WHEN last_order_date >= date((SELECT MAX(OrderDate) FROM Orders), '-90 days') THEN 'Active: 0-90 days'
-            WHEN last_order_date >= date((SELECT MAX(OrderDate) FROM Orders), '-180 days') THEN 'Cooling: 91-180 days'
+SELECT *, (SELECT MAX(OrderDate) FROM Orders) - last_order_date AS recency_days,
+       CASE WHEN last_order_date >= (SELECT MAX(OrderDate) FROM Orders) - 90 THEN 'Active: 0-90 days'
+            WHEN last_order_date >= (SELECT MAX(OrderDate) FROM Orders) - 180 THEN 'Cooling: 91-180 days'
             ELSE 'Inactive: 181+ days' END AS activity_segment,
-       CASE WHEN first_order_date <= date((SELECT MAX(OrderDate) FROM Orders), '-90 days') THEN 1 ELSE 0 END AS eligible_90d,
-       CASE WHEN second_order_date <= date(first_order_date, '+90 days') THEN 1 ELSE 0 END AS repeated_90d
+       CASE WHEN first_order_date <= (SELECT MAX(OrderDate) FROM Orders) - 90 THEN 1 ELSE 0 END AS eligible_90d,
+       CASE WHEN second_order_date <= first_order_date + 90 THEN 1 ELSE 0 END AS repeated_90d
 FROM summary;

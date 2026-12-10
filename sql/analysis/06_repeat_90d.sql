@@ -1,7 +1,6 @@
 -- A customer is eligible only after a complete 90-day observation window.
 WITH cohorts AS (
-  SELECT *, substr(first_order_date,1,4)||'-Q'||
-    CAST((CAST(strftime('%m',first_order_date) AS INTEGER)+2)/3 AS INTEGER) AS acquisition_quarter
+  SELECT *, to_char(first_order_date, 'YYYY-"Q"Q') AS acquisition_quarter
   FROM customer_activity
 )
 SELECT acquisition_quarter, COUNT(*) AS customers,
