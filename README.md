@@ -2,6 +2,8 @@
 
 **Project by Tejyashwar**
 
+**Tools:** SQL, Python, Tableau
+
 A complete SQL-to-Tableau case study investigating returned sales value, repeat purchasing and customer recency. Built as a fresh analysis from the supplied dataset, with a reproducible pipeline and explicit data-quality handling.
 
 ![SQL-result overview](docs/overview.svg)
@@ -42,7 +44,9 @@ python3 -m unittest discover -s tests -v
 
 The build executes the SQL, exports CSVs, validates the results, creates a portable Tableau package and generates an HTML report. Open `tableau/Commerce.twbx` in Tableau Desktop. The unpackaged `Commerce.twb` and its `Data/` folder are also included for editing. Open `docs/report.html` for the standalone report.
 
-**SQL dialect:** SQLite. Python only orchestrates SQL execution, checks, exports and artifact generation; all analytical transformations and business metrics live in SQL. Do not run the date functions unchanged in MySQL. The original MySQL-style source schema/INSERT records are loadable by SQLite and are kept separately from the new analysis.
+**SQL analysis:** All analytical transformations and business metrics are implemented in SQL. Python orchestrates query execution, checks, exports and artifact generation.
+
+**Database setup:** The SQL runs on SQLite, the database engine used for the reproducible build. Do not run the date functions unchanged in MySQL. The original MySQL-style source schema/INSERT records are loadable by SQLite and are kept separately from the new analysis.
 
 To inspect the finished database directly:
 
